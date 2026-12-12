@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Preparar atualização — PreCommander</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h2>Preparar atualização</h2>
+  <p class="texto">Escolha o Excel da liga. A página remove o caminho das suas pastas e o autor do arquivo, confere se os dados abrem e baixa uma cópia chamada <b>precommander.xlsx</b>. Nada é enviado para a internet.</p>
+  <input type="file" id="arq" accept=".xlsx">
+  <p id="msg" class="texto" role="status"></p>
+</main>
+<script src="xlsx.js"></script>
+<script src="calc.js"></script>
+<script src="limpar.js"></script>
+<script>
+const msg = document.querySelector('#msg');
+document.querySelector('#arq').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  msg.textContent = 'Preparando…';
+  try {
+    const limpo = await limparXlsx(await f.arrayBuffer());
+    const d = montarDados(await lerXlsx(await limpo.arrayBuffer()));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(limpo); a.download = 'precommander.xlsx'; a.click();
+    msg.textContent = `Pronto: dados até o dia ${d.diaAtual}, ${d.mesas.length} mesas. Envie o arquivo baixado para a pasta "dados" no GitHub.`;
+  } catch (err) { msg.textContent = 'Não deu certo: ' + err.message; }
+  e.target.value = '';
+};
+</script>
+</body>
+</html>
