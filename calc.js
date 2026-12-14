@@ -60,7 +60,38 @@ function montarDados(abas) {
     mesas.push(m);
   }
   const diaAtual = Math.max(0, ...mesas.map(m => m.dia));
-  return { regras, jogadores, decks, escalacao, historico, mesas, diaAtual, deckDoDia, dataDoDia };
+  const campeoes = campeoesPorDia(abas['Campeonatos'] || {}, mesas, regras, jogadores, nomeJ, deckDoDia)
+    .map(t => ({ ...t, data: dataDoDia.get(t.dia) || null, ...periodos(dataDoDia.get(t.dia)) }));
+  return { regras, jogadores, decks, escalacao, historico, mesas, diaAtual, deckDoDia, dataDoDia, campeoes };
+}
+
+// Um campeonato por dia de jogo, com o desempate do Companion: pontos, OMW%, GW%, OGW%.
+// Cada mesa vale um jogo, então o OGW% é sempre igual ao OMW%.
+// Na aba "Campeonatos", os nomes das colunas E e F (linha = dia + 4) valem sobre o cálculo.
+function campeoesPorDia(aba, mesas, regras, jogadores, nomeJ, deckDoDia) {
+  const coringas = new Set(jogadores.filter(j => !j.ranqueia).map(j => j.nome));
+  return [...new Set(mesas.map(m => m.dia))].sort((a, b) => a - b).map(dia => {
+    const J = new Map();
+    for (const m of mesas.filter(m => m.dia === dia)) {
+      for (const h of m.lugares) {
+        if (!J.has(h.jogador)) J.set(h.jogador, { pontos: 0, jogos: 0, advs: [] });
+        const o = J.get(h.jogador);
+        o.pontos += h.pontos || 0; o.jogos++;
+        o.advs.push(...m.lugares.filter(x => x.dupla !== h.dupla).map(x => x.jogador));
+      }
+    }
+    const gw = o => div(o.pontos, o.jogos * regras.V);
+    const omw = o => div(o.advs.reduce((s, n) => s + Math.max(1 / 3, gw(J.get(n))), 0), o.advs.length);
+    const lista = [...J].filter(([n]) => !coringas.has(n)).map(([nome, o]) => ({ nome, k: [o.pontos, r4(omw(o)), r4(gw(o))] }));
+    const cmp = (a, b) => b.k[0] - a.k[0] || b.k[1] - a.k[1] || b.k[2] - a.k[2];
+    lista.sort(cmp);
+    const primeiros = lista.filter(x => !cmp(x, lista[0])).map(x => x.nome);
+    const informados = ['E', 'F'].map(col => txt(aba[col + (dia + 4)])).filter(Boolean).map(n => nomeJ.get(chave(n)) || n);
+    const nomes = informados.length ? informados : primeiros.length === 1 ? primeiros : [];
+    return { dia, pontos: lista[0]?.k[0] ?? 0, empate: nomes.length ? [] : primeiros,
+             como: informados.length > 1 ? 'dupla' : informados.length ? 'informado' : nomes.length ? 'desempate' : 'pendente',
+             campeoes: nomes.map(nome => ({ nome, deck: deckDoDia.get(dia + '|' + chave(nome)) || '' })) };
+  });
 }
 
 // tipo: 'mes' | 'tri' | 'ano' | null (geral)
@@ -85,12 +116,15 @@ function calcular(d, tipo, periodo) {
     for (const x of lista) { if (!g.has(x[campo])) g.set(x[campo], []); g.get(x[campo]).push(x); }
     return g;
   };
+  const titulos = d.campeoes.filter(no).flatMap(t => t.campeoes);
+  const contar = (campo, nome) => titulos.filter(t => t[campo] === nome).length;
   const hj = agrupar(hist, 'jogador'), ej = agrupar(esc, 'jogador'), hd = agrupar(hist, 'deck'), ed = agrupar(esc, 'deck');
 
   const jogadores = d.jogadores.map((j, i) => {
     if (!j.ranqueia) return null;
     const e = ej.get(j.nome) || [], o = soma(hj.get(j.nome) || []);
     o.nome = j.nome; o.ordem = i;
+    o.titulos = contar('nome', j.nome);
     o.dias = e.length;
     o.decks = new Set(e.map(x => x.deck).filter(Boolean)).size;
     o.variedade = div(o.decks, o.dias);
@@ -102,7 +136,7 @@ function calcular(d, tipo, periodo) {
 
   const decks = d.decks.map((k, i) => {
     const e = ed.get(k.nome) || [], o = soma(hd.get(k.nome) || []);
-    Object.assign(o, k, { ordem: i, escalado: e.length, jogadores: new Set(e.map(x => x.jogador)).size });
+    Object.assign(o, k, { ordem: i, titulos: contar('deck', k.nome), escalado: e.length, jogadores: new Set(e.map(x => x.jogador)).size });
     return o;
   }).filter(o => !tipo || o.J > 0);
 
@@ -110,9 +144,9 @@ function calcular(d, tipo, periodo) {
     for (const f of chaves) { const x = f(b) - f(a); if (x) return x; }
     return a.ordem - b.ordem;
   });
-  const rankJ = ordenar(jogadores, o => o.total, o => r4(o.pct));
+  const rankJ = ordenar(jogadores, o => o.titulos, o => o.total, o => r4(o.pct));
   const rankJM = ordenar(jogadores.filter(o => o.J), o => r4(o.media), o => r4(o.pct));
-  const rankD = ordenar(decks, o => r4(o.pct), o => o.pontos);
+  const rankD = ordenar(decks, o => o.titulos, o => r4(o.pct), o => o.pontos);
   const rankDM = ordenar(decks.filter(o => o.J), o => r4(o.media), o => r4(o.pct));
   rankJ.forEach((o, i) => o.pos = i + 1);
   rankJM.forEach((o, i) => o.posMedia = i + 1);

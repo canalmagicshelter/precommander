@@ -21,6 +21,11 @@ tbody tr:last-child td{border-bottom:0}
 .nome{text-align:left;white-space:normal;min-width:120px}
 td small{display:block;color:var(--fraco)}
 .pos{width:36px;color:var(--fraco)}
+.tit{color:var(--ouro)}.zero{color:var(--fraco)}.trofeu{width:34px}
+li em{font-style:normal;font-weight:400;font-size:13px;color:var(--ouro)}
+.dias h4{display:flex;justify-content:space-between;gap:8px}.dias h4 span{font-weight:400}
+.dias p{margin:4px 0}.dias small{display:block;color:var(--fraco)}
+.campeao small{color:var(--fraco);font-weight:400}
 .sobe{color:var(--v)}.desce{color:var(--d)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 article,.stats div{background:var(--card);border:1px solid var(--linha);border-radius:12px;padding:12px}
